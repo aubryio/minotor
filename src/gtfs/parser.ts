@@ -1,4 +1,3 @@
-import { DateTime } from 'luxon';
 import StreamZip from 'node-stream-zip';
 
 import { StopId } from '../stops/stops.js';
@@ -69,9 +68,11 @@ export class GtfsParser {
    * @returns The parsed timetable.
    */
   async parseTimetable(date: Date): Promise<Timetable> {
+    if (!Number.isFinite(date.getTime())) {
+      throw new Error('Invalid timetable date.');
+    }
     const zip = new StreamZip.async({ file: this.path });
     const entries = await zip.entries();
-    const datetime = DateTime.fromJSDate(date);
 
     const activeServiceIds: ServiceIds = new Set();
     const activeStopIds = new Set<StopId>();
@@ -89,7 +90,7 @@ export class GtfsParser {
       log.info(`Parsing ${CALENDAR_FILE}`);
       const calendarStart = performance.now();
       const calendarStream = await zip.stream(CALENDAR_FILE);
-      await parseCalendar(calendarStream, activeServiceIds, datetime);
+      await parseCalendar(calendarStream, activeServiceIds, date);
       const calendarEnd = performance.now();
       log.info(
         `${activeServiceIds.size} valid services. (${(calendarEnd - calendarStart).toFixed(2)}ms)`,
@@ -100,7 +101,7 @@ export class GtfsParser {
       log.info(`Parsing ${CALENDAR_DATES_FILE}`);
       const calendarDatesStart = performance.now();
       const calendarDatesStream = await zip.stream(CALENDAR_DATES_FILE);
-      await parseCalendarDates(calendarDatesStream, activeServiceIds, datetime);
+      await parseCalendarDates(calendarDatesStream, activeServiceIds, date);
       const calendarDatesEnd = performance.now();
       log.info(
         `${activeServiceIds.size} valid services. (${(calendarDatesEnd - calendarDatesStart).toFixed(2)}ms)`,

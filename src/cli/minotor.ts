@@ -1,7 +1,7 @@
-import { Command } from 'commander';
+import { Command, InvalidArgumentError } from 'commander';
 import fs from 'fs';
-import { DateTime } from 'luxon';
 
+import { formatLocalDate, parseLocalDate } from '../gtfs/time.js';
 import {
   extendedGtfsProfile,
   GtfsParser,
@@ -48,7 +48,16 @@ program
   .option(
     '-d, --date <date>',
     'Date of the day to parse in yyyy-MM-dd format',
-    DateTime.now().toFormat('yyyy-MM-dd'),
+    (value: string) => {
+      try {
+        return parseLocalDate(value);
+      } catch {
+        throw new InvalidArgumentError(
+          'Expected a valid date in YYYY-MM-DD format.',
+        );
+      }
+    },
+    parseLocalDate(formatLocalDate(new Date())),
   )
   .option(
     '-t, --timetableOutputPath <path>',
@@ -74,7 +83,7 @@ program
     async (
       gtfsPath: string,
       options: {
-        date: string;
+        date: Date;
         timetableOutputPath: string;
         stopsOutputPath: string;
         profileName: string;
@@ -100,7 +109,7 @@ program
       );
       const stopsIndex = await parser.parseStops();
       fs.writeFileSync(options.stopsOutputPath, stopsIndex.serialize());
-      const timetable = await parser.parseTimetable(new Date(options.date));
+      const timetable = await parser.parseTimetable(options.date);
       fs.writeFileSync(options.timetableOutputPath, timetable.serialize());
     },
   );
