@@ -2,8 +2,6 @@
 
 ![GitHub Workflow Status](https://github.com/aubryio/minotor/actions/workflows/minotor.yml/badge.svg?branch=main)
 
-**[minotor.dev](https://minotor.dev)**
-
 [Examples](#examples) · [Features](#features) · [Get started](#get-started) · [AI assistants](#ai-assistants) · [Development](#development) · [Debugging](#debugging) · [Support](#support-and-contact)
 
 A lightweight and easy to use public transit router primarily targeting client-side usage for research, data visualization, dynamic web and mobile apps.
