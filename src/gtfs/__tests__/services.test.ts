@@ -2,8 +2,6 @@ import * as assert from 'node:assert/strict';
 import { Readable } from 'node:stream';
 import { describe, it } from 'node:test';
 
-import { DateTime } from 'luxon';
-
 import { parseCalendar, parseCalendarDates, ServiceIds } from '../services.js';
 
 describe('GTFS calendar parser', () => {
@@ -25,7 +23,7 @@ describe('GTFS calendar parser', () => {
       await parseCalendar(
         mockedStream,
         validServiceIds,
-        DateTime.fromISO('2023-11-18T12:00:00+00:00'),
+        new Date('2023-11-18T12:00:00+00:00'),
       );
 
       assert.deepEqual(validServiceIds, new Set(['testId', 'otherTestId']));
@@ -51,7 +49,7 @@ describe('GTFS calendar parser', () => {
       await parseCalendar(
         mockedStream,
         validServiceIds,
-        DateTime.fromISO('2023-11-18T12:00:00+00:00'),
+        new Date('2023-11-18T12:00:00+00:00'),
       );
 
       assert.deepEqual(
@@ -76,7 +74,7 @@ describe('GTFS calendar parser', () => {
       await parseCalendar(
         mockedStream,
         validServiceIds,
-        DateTime.fromISO('2023-11-18T12:00:00+00:00'),
+        new Date('2023-11-18T12:00:00+00:00'),
       );
 
       assert.deepEqual(validServiceIds, new Set(['otherTestId']));
@@ -98,7 +96,7 @@ describe('GTFS calendar parser', () => {
       await parseCalendar(
         mockedStream,
         validServiceIds,
-        DateTime.fromISO('2023-11-18T12:00:00+00:00'),
+        new Date('2023-11-18T12:00:00+00:00'),
       );
 
       assert.deepEqual(validServiceIds, new Set(['otherTestId']));
@@ -119,7 +117,7 @@ describe('GTFS calendar dates parser', () => {
       await parseCalendarDates(
         mockedStream,
         validServiceIds,
-        DateTime.fromISO('2023-11-15T12:00:00+00:00'),
+        new Date('2023-11-15T12:00:00+00:00'),
       );
 
       assert.deepEqual(validServiceIds, new Set(['testId', 'otherTestId']));
@@ -135,7 +133,7 @@ describe('GTFS calendar dates parser', () => {
       await parseCalendarDates(
         mockedStream,
         validServiceIds,
-        DateTime.fromISO('2023-11-15T12:00:00+00:00'),
+        new Date('2023-11-15T12:00:00+00:00'),
       );
 
       assert.deepEqual(validServiceIds, new Set(['otherTestId']));
@@ -154,7 +152,7 @@ describe('GTFS calendar dates parser', () => {
       await parseCalendarDates(
         mockedStream,
         validServiceIds,
-        DateTime.fromISO('2023-11-15T12:00:00+00:00'),
+        new Date('2023-11-15T12:00:00+00:00'),
       );
 
       assert.deepEqual(
@@ -176,7 +174,7 @@ describe('GTFS calendar dates parser', () => {
       await parseCalendarDates(
         mockedStream,
         validServiceIds,
-        DateTime.fromISO('2023-11-15T12:00:00+00:00'),
+        new Date('2023-11-15T12:00:00+00:00'),
       );
 
       assert.deepEqual(
@@ -198,7 +196,7 @@ describe('GTFS calendar dates parser', () => {
       await parseCalendarDates(
         mockedStream,
         validServiceIds,
-        DateTime.fromISO('2023-11-15T12:00:00+00:00'),
+        new Date('2023-11-15T12:00:00+00:00'),
       );
 
       assert.deepEqual(

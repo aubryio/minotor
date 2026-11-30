@@ -1,5 +1,3 @@
-import { DateTime } from 'luxon';
-
 import { toGtfsDate } from './time.js';
 import { parseCsv } from './utils.js';
 
@@ -50,10 +48,10 @@ const weekdays = {
 export const parseCalendar = async (
   calendarStream: NodeJS.ReadableStream,
   serviceIds: ServiceIds,
-  date: DateTime,
+  date: Date,
 ) => {
   const activeDate: number = toGtfsDate(date);
-  const weekday = date.weekday as Weekday;
+  const weekday = (date.getDay() || 7) as Weekday;
   const weekdayIndex = weekdays[weekday] as keyof CalendarEntry;
   for await (const rawLine of parseCsv(calendarStream, [
     'monday',
@@ -89,7 +87,7 @@ export const parseCalendar = async (
 export const parseCalendarDates = async (
   calendarDatesStream: NodeJS.ReadableStream,
   serviceIds: ServiceIds,
-  date: DateTime,
+  date: Date,
 ) => {
   const activeDate: number = toGtfsDate(date);
   for await (const rawLine of parseCsv(calendarDatesStream, [
