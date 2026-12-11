@@ -42,10 +42,10 @@ A more complete isochrone map showcase can be found on [isochrone.ch](https://is
 
 ### Tested GTFS feeds
 
-| Feed                                                                                  | Profile               | Parsing time | Timetable size for a day (compressed) |
-| ------------------------------------------------------------------------------------- | --------------------- | ------------ | ------------------------------------ |
-| [Swiss GTFS feed](https://data.opentransportdata.swiss/en/dataset/timetable-2026-gtfs2020) | `extendedGtfsProfile` | ~2 minutes   | 20 MB (5 MB)                         |
-| [Danish Rejseplanen GTFS feed](https://labs.rejseplanen.dk/)                              | `extendedGtfsProfile` | ~1 minute    | 7 MB (1.8 MB)                        |
+| Feed                                                                                       | Profile               | Parsing time | Timetable size for a day (compressed) |
+| ------------------------------------------------------------------------------------------ | --------------------- | ------------ | ------------------------------------- |
+| [Swiss GTFS feed](https://data.opentransportdata.swiss/en/dataset/timetable-2026-gtfs2020) | `extendedGtfsProfile` | ~2 minutes   | 20 MB (5 MB)                          |
+| [Danish Rejseplanen GTFS feed](https://labs.rejseplanen.dk/)                               | `extendedGtfsProfile` | ~1 minute    | 7 MB (1.8 MB)                         |
 
 ## Get started
 
