@@ -15,6 +15,6 @@ describe('The extended GTFS feed parser', () => {
   });
   it('should not convert an unknown extended route type', () => {
     assert.ok(extendedGtfsProfile.routeTypeParser);
-    assert.equal(extendedGtfsProfile.routeTypeParser(716), undefined);
+    assert.equal(extendedGtfsProfile.routeTypeParser(9999), undefined);
   });
 });
