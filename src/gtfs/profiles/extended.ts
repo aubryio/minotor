@@ -1,9 +1,10 @@
 import { RouteType, RouteTypes } from '../../timetable/timetable.js';
 import { GtfsProfile } from '../parser.js';
 import { Maybe } from '../utils.js';
+import { standardGtfsProfile } from './standard.js';
 
 /**
- * Parses the extended GTFS route type and returns the corresponding basic GTFS route type.
+ * Parses standard and extended GTFS route types into the internal route type.
  * Based on the GTFS Extended Route Types specification.
  * @see https://developers.google.com/transit/gtfs/reference/extended-route-types
  * @param routeType The extended route type to parse.
@@ -137,7 +138,7 @@ const routeTypeParser = (routeType: number): Maybe<RouteType> => {
       return RouteTypes.BUS;
 
     default:
-      return undefined;
+      return standardGtfsProfile.routeTypeParser(routeType);
   }
 };
 
