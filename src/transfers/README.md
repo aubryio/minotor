@@ -2,12 +2,6 @@
 
 Many GTFS feeds only partially populate `transfers.txt`, so nearby stops that belong to different stations (e.g. a subway platform and an adjacent tram or bus terminal) end up with no walking connection and cannot be used as an interchange. A `TransferGenerator` can be passed to the parser to synthesize the missing walking transfers as a pre-processing step, before the timetable is serialized.
 
-## Transfer precedence
-
-The parser applies feed rules first. Station rules cover child platforms. A rule naming both platforms takes precedence over a rule naming one station, which takes precedence over a rule naming two stations. At equal specificity, a prohibition wins.
-
-The configured walking generator fills missing directions next. Finally, the parser connects any remaining unblocked pairs of active sibling platforms using the query’s `minTransferTime`. Set `deriveSiblingTransfers: false` in the GTFS profile to disable this last step.
-
 ## Built-in implementation
 
 `StraightLineTransferGenerator` connects nearby stops that aren't already linked in the feed — for every stop it adds walking transfers to the other stops within a radius, estimating the walking time from the straight-line distance:

@@ -147,10 +147,14 @@ const applyStationRules = (
   transfers: TransfersMap,
   forbidden: ForbiddenTransfersMap,
 ): void => {
-  if (!rules.length) return;
+  if (!rules.length) {
+    return;
+  }
   const platforms = new Set<StopId>();
   for (const stop of stops.values()) {
-    if (stop.locationType === 'SIMPLE_STOP_OR_PLATFORM') platforms.add(stop.id);
+    if (stop.locationType === 'SIMPLE_STOP_OR_PLATFORM') {
+      platforms.add(stop.id);
+    }
   }
   const endpoints = (stop: Stop) =>
     stop.locationType === 'STATION'
@@ -308,10 +312,15 @@ export const parseTransfers = async (
   // Resolve conflicting direct rules independently of CSV order.
   for (const [origin, blocked] of forbiddenTransfers) {
     const existing = transfers.get(origin);
-    if (!existing) continue;
+    if (!existing) {
+      continue;
+    }
     const allowed = existing.filter((t) => !blocked.has(t.destination));
-    if (allowed.length) transfers.set(origin, allowed);
-    else transfers.delete(origin);
+    if (allowed.length) {
+      transfers.set(origin, allowed);
+    } else {
+      transfers.delete(origin);
+    }
   }
   applyStationRules(stationRules, stopsMap, transfers, forbiddenTransfers);
 
@@ -346,7 +355,9 @@ export const addMissingSiblingTransfers = (
     const activeChildren = parent.children.filter((child) =>
       activeStops.has(child),
     );
-    if (activeChildren.length < 2) continue;
+    if (activeChildren.length < 2) {
+      continue;
+    }
 
     for (const fromStop of activeChildren) {
       const existing = transfers.get(fromStop) ?? [];
@@ -397,7 +408,9 @@ export const addGeneratedTransfers = (
   let addedTransfers = 0;
 
   for (const [fromStop, candidates] of generatedTransfers) {
-    if (!activeStops.has(fromStop)) continue;
+    if (!activeStops.has(fromStop)) {
+      continue;
+    }
 
     const existing = transfers.get(fromStop) ?? [];
     const connected = new Set(existing.map((transfer) => transfer.destination));

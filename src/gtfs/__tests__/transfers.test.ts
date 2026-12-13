@@ -1384,9 +1384,15 @@ describe('buildTripTransfers', () => {
 
     const mockTimetable = {
       getRoute: (routeId: number) => {
-        if (routeId === 0) return mockFromRoute;
-        if (routeId === 1) return mockToRoute1;
-        if (routeId === 2) return mockToRoute2;
+        if (routeId === 0) {
+          return mockFromRoute;
+        }
+        if (routeId === 1) {
+          return mockToRoute1;
+        }
+        if (routeId === 2) {
+          return mockToRoute2;
+        }
         return undefined;
       },
     } as unknown as Timetable;
