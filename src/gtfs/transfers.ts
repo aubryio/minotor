@@ -394,8 +394,8 @@ export const addMissingSiblingTransfers = (
 /**
  * Merges generated transfers into parsed feed transfers.
  *
- * Only transfers between active stops are kept. Explicit feed transfers and
- * forbidden directed pairs take precedence over generated candidates.
+ * Only transfers between active stops are kept. Feed rules, including
+ * prohibitions, and existing sibling transfers take precedence.
  *
  * @returns The number of generated transfers added.
  */

@@ -1,7 +1,7 @@
 import assert from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { Readable } from 'node:stream';
-import { beforeEach, describe, it } from 'node:test';
+import { beforeEach, describe, it, type TestContext } from 'node:test';
 
 import StreamZip from 'node-stream-zip';
 
@@ -9,6 +9,8 @@ import { timeFromHMS } from '../../timetable/time.js';
 import { RouteTypes, TransferTypes } from '../../timetable/timetable.js';
 import { StraightLineTransferGenerator } from '../../transfers/straightLineTransferGenerator.js';
 import { GtfsParser } from '../parser.js';
+import { standardGtfsProfile } from '../profiles/standard.js';
+
 describe('GTFS parser', () => {
   let parser: GtfsParser;
 
@@ -79,7 +81,10 @@ describe('GTFS parser', () => {
     assert.strictEqual(serviceRoute.type, RouteTypes.BUS);
   });
 
-  it('keeps walking times and fills only missing sibling directions', async (t) => {
+  const parseSiblingFeed = (
+    t: TestContext,
+    deriveSiblingTransfers?: boolean,
+  ) => {
     // Give two route-served stops in the sample feed a shared station.
     const csv = readFileSync(
       './src/gtfs/__tests__/resources/sample-feed/stops.txt',
@@ -108,7 +113,7 @@ describe('GTFS parser', () => {
     );
     const gtfs = new GtfsParser(
       './src/gtfs/__tests__/resources/sample-feed.zip',
-      undefined,
+      { ...standardGtfsProfile, deriveSiblingTransfers },
       {
         generate: () =>
           new Map([
@@ -125,7 +130,21 @@ describe('GTFS parser', () => {
           ]),
       },
     );
-    const timetable = await gtfs.parseTimetable(new Date('2007-01-10'));
+    return gtfs.parseTimetable(new Date('2007-01-10'));
+  };
+
+  it('prefers sibling fallback times over generated walking times', async (t) => {
+    const timetable = await parseSiblingFeed(t);
+    assert.deepEqual(timetable.getTransfers(2), [
+      { destination: 3, type: TransferTypes.REQUIRES_MINIMAL_TIME },
+    ]);
+    assert.deepEqual(timetable.getTransfers(3), [
+      { destination: 2, type: TransferTypes.REQUIRES_MINIMAL_TIME },
+    ]);
+  });
+
+  it('keeps generated walking times when sibling transfers are disabled', async (t) => {
+    const timetable = await parseSiblingFeed(t, false);
     assert.deepEqual(timetable.getTransfers(2), [
       {
         destination: 3,
@@ -133,9 +152,7 @@ describe('GTFS parser', () => {
         minTransferTime: 7,
       },
     ]);
-    assert.deepEqual(timetable.getTransfers(3), [
-      { destination: 2, type: TransferTypes.REQUIRES_MINIMAL_TIME },
-    ]);
+    assert.deepEqual(timetable.getTransfers(3), []);
   });
 
   it('adds virtual transfers flagged as generated when a generator is supplied', async () => {

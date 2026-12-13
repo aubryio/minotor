@@ -952,9 +952,38 @@ describe('generated transfers', () => {
       ],
     ]);
     assert.equal(
+      addMissingSiblingTransfers(
+        stopsMap,
+        active,
+        transfers,
+        forbiddenTransfers,
+      ),
+      0,
+    );
+    assert.equal(
       addGeneratedTransfers(walking, active, transfers, forbiddenTransfers),
       0,
     );
+    assert.equal(transfers.size, 0);
+  });
+
+  it('preserves inherited times over sibling and walking transfers', async () => {
+    const { transfers, forbiddenTransfers } = await parseRules([
+      'station,station,2,420',
+    ]);
+    const active = new Set([1, 2]);
+    const walking: TransfersMap = new Map([
+      [
+        1,
+        [
+          {
+            destination: 2,
+            type: TransferTypes.REQUIRES_MINIMAL_TIME,
+            minTransferTime: 1,
+          },
+        ],
+      ],
+    ]);
     assert.equal(
       addMissingSiblingTransfers(
         stopsMap,
@@ -964,7 +993,14 @@ describe('generated transfers', () => {
       ),
       0,
     );
-    assert.equal(transfers.size, 0);
+    assert.equal(
+      addGeneratedTransfers(walking, active, transfers, forbiddenTransfers),
+      0,
+    );
+    assert.equal(
+      transfers.get(1)?.find((t) => t.destination === 2)?.minTransferTime,
+      7,
+    );
   });
 
   it('expands station rules only to platforms', async () => {
