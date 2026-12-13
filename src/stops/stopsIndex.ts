@@ -38,7 +38,7 @@ export class StopsIndex {
         stopsSet.set(effectiveStopId, {
           id: effectiveStopId,
           // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-          name: stop.parent ? this.stops[stop.parent]!.name : stop.name,
+          name: this.stops[effectiveStopId]!.name,
         });
       }
 
@@ -172,9 +172,10 @@ export class StopsIndex {
     if (!stop) {
       return [];
     }
-    const equivalentStops = stop.parent
-      ? (this.stops[stop.parent]?.children ?? [])
-      : stop.children;
+    const equivalentStops =
+      stop.parent !== undefined
+        ? (this.stops[stop.parent]?.children ?? [])
+        : stop.children;
     return Array.from(new Set([id, ...equivalentStops])).map(
       (stopId) => this.stops[stopId] as Stop,
     );

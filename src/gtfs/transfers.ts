@@ -1,4 +1,4 @@
-import { SourceStopId, StopId } from '../stops/stops.js';
+import { SourceStopId, Stop, StopId } from '../stops/stops.js';
 import { Route } from '../timetable/route.js';
 import { durationFromSeconds } from '../timetable/time.js';
 import {
@@ -11,6 +11,7 @@ import {
   TripTransfers as TripTransfers,
 } from '../timetable/timetable.js';
 import { encode } from '../timetable/tripStopId.js';
+import { getOrInsert } from '../utils/map.js';
 import { parserLog as log } from './logging.js';
 import { ServiceId, ServiceIds } from './services.js';
 import { GtfsStopsMap } from './stops.js';
@@ -113,78 +114,77 @@ const processGuaranteedTripTransfer = (
   guaranteedTripTransfers.push(guaranteedTripTransferEntry);
 };
 
-/**
- * Processes guaranteed transfer entries (type 1) without trip IDs as stop-to-stop transfers.
- */
-const processGuaranteedStopTransfer = (
-  transferEntry: TransferEntry,
-  fromStop: StopId,
-  toStop: StopId,
-  transfers: TransfersMap,
-): void => {
-  // Reject transfers that specify route IDs - these are not supported for stop-to-stop transfers
-  if (transferEntry.from_route_id || transferEntry.to_route_id) {
-    log.warn(
-      `Unsupported transfer of type ${transferEntry.transfer_type} between routes ${transferEntry.from_route_id} and ${transferEntry.to_route_id}.`,
-    );
-    return;
-  }
-
-  const transfer: Transfer = {
-    destination: toStop,
-    type: TransferTypes.GUARANTEED,
-    ...(transferEntry.min_transfer_time !== undefined && {
-      minTransferTime: durationFromSeconds(transferEntry.min_transfer_time),
-    }),
-  };
-
-  const fromStopTransfers = transfers.get(fromStop) || [];
-  fromStopTransfers.push(transfer);
-  transfers.set(fromStop, fromStopTransfers);
+type StationRule = {
+  from: Stop;
+  to: Stop;
+  entry: TransferEntry;
+  stationCount: number;
 };
 
-/**
- * Processes regular stop-to-stop transfer entries (types 0 and 2).
- */
-const processStopToStopTransfer = (
-  transferEntry: TransferEntry,
-  fromStop: StopId,
-  toStop: StopId,
+const addStopRule = (
+  entry: TransferEntry,
+  from: StopId,
+  to: StopId,
   transfers: TransfersMap,
+  forbidden: ForbiddenTransfersMap,
 ): void => {
-  if (transferEntry.from_trip_id || transferEntry.to_trip_id) {
-    log.warn(
-      `Unsupported transfer of type ${transferEntry.transfer_type} between trips ${transferEntry.from_trip_id} and ${transferEntry.to_trip_id}.`,
-    );
+  if (entry.transfer_type === 3) {
+    getOrInsert(forbidden, from, new Set<StopId>()).add(to);
     return;
   }
-  if (transferEntry.from_route_id || transferEntry.to_route_id) {
-    log.warn(
-      `Unsupported transfer of type ${transferEntry.transfer_type} between routes ${transferEntry.from_route_id} and ${transferEntry.to_route_id}.`,
-    );
-    return;
-  }
-
-  if (
-    transferEntry.transfer_type === 2 &&
-    transferEntry.min_transfer_time === undefined
-  ) {
-    console.info(
-      `Missing minimum transfer time between ${transferEntry.from_stop_id} and ${transferEntry.to_stop_id}.`,
-    );
-  }
-
-  const transfer: Transfer = {
-    destination: toStop,
-    type: parseGtfsTransferType(transferEntry.transfer_type),
-    ...(transferEntry.min_transfer_time !== undefined && {
-      minTransferTime: durationFromSeconds(transferEntry.min_transfer_time),
+  getOrInsert(transfers, from, []).push({
+    destination: to,
+    type: parseGtfsTransferType(entry.transfer_type),
+    ...(entry.min_transfer_time !== undefined && {
+      minTransferTime: durationFromSeconds(entry.min_transfer_time),
     }),
-  };
+  });
+};
 
-  const fromStopTransfers = transfers.get(fromStop) || [];
-  fromStopTransfers.push(transfer);
-  transfers.set(fromStop, fromStopTransfers);
+const applyStationRules = (
+  rules: StationRule[],
+  stops: GtfsStopsMap,
+  transfers: TransfersMap,
+  forbidden: ForbiddenTransfersMap,
+): void => {
+  if (!rules.length) return;
+  const platforms = new Set<StopId>();
+  for (const stop of stops.values()) {
+    if (stop.locationType === 'SIMPLE_STOP_OR_PLATFORM') platforms.add(stop.id);
+  }
+  const endpoints = (stop: Stop) =>
+    stop.locationType === 'STATION'
+      ? stop.children.filter((id) => platforms.has(id))
+      : [stop.id];
+
+  // Direct pairs are already resolved. Fill gaps with one-station rules
+  // before two-station rules, taking prohibitions first at each level.
+  rules.sort(
+    (a, b) =>
+      a.stationCount - b.stationCount ||
+      Number(b.entry.transfer_type === 3) - Number(a.entry.transfer_type === 3),
+  );
+  const resolved = new Map<StopId, Set<StopId>>();
+  for (const { from, to, entry } of rules) {
+    const destinations = endpoints(to);
+    for (const origin of endpoints(from)) {
+      let connected = resolved.get(origin);
+      if (!connected) {
+        connected = new Set(transfers.get(origin)?.map((t) => t.destination));
+        resolved.set(origin, connected);
+      }
+      for (const destination of destinations) {
+        if (
+          forbidden.get(origin)?.has(destination) ||
+          connected.has(destination)
+        ) {
+          continue;
+        }
+        addStopRule(entry, origin, destination, transfers, forbidden);
+        connected.add(destination);
+      }
+    }
+  }
 };
 
 /**
@@ -209,6 +209,7 @@ export const parseTransfers = async (
   const forbiddenTransfers: ForbiddenTransfersMap = new Map();
   const tripContinuations: GtfsTripTransfer[] = [];
   const guaranteedTripTransfers: GtfsTripTransfer[] = [];
+  const stationRules: StationRule[] = [];
 
   for await (const rawLine of parseCsv(transfersStream, [
     'transfer_type',
@@ -243,69 +244,76 @@ export const parseTransfers = async (
       continue;
     }
 
-    switch (transferEntry.transfer_type) {
-      case 4: // In-seat transfer
-        processInSeatTransfer(
-          transferEntry,
-          fromStop.id,
-          toStop.id,
-          tripContinuations,
-        );
-        break;
-      case 1: // Guaranteed transfer
-        // If trip IDs are provided, treat as trip-to-trip guaranteed transfer
-        // Otherwise, treat as stop-to-stop guaranteed transfer
-        if (
-          transferEntry.from_trip_id &&
-          transferEntry.from_trip_id !== '' &&
-          transferEntry.to_trip_id &&
-          transferEntry.to_trip_id !== ''
-        ) {
-          processGuaranteedTripTransfer(
-            transferEntry,
-            fromStop.id,
-            toStop.id,
-            guaranteedTripTransfers,
-          );
-        } else {
-          processGuaranteedStopTransfer(
-            transferEntry,
-            fromStop.id,
-            toStop.id,
-            transfers,
-          );
-        }
-        break;
-      case 3: {
-        if (
-          transferEntry.from_trip_id ||
-          transferEntry.to_trip_id ||
-          transferEntry.from_route_id ||
-          transferEntry.to_route_id
-        ) {
-          log.warn(
-            `Unsupported transfer of type 3 with trip or route constraints: from_trip_id=${transferEntry.from_trip_id}, to_trip_id=${transferEntry.to_trip_id}, from_route_id=${transferEntry.from_route_id}, to_route_id=${transferEntry.to_route_id}.`,
-          );
-          break;
-        }
-        const forbiddenDestinations =
-          forbiddenTransfers.get(fromStop.id) ?? new Set<StopId>();
-        forbiddenDestinations.add(toStop.id);
-        forbiddenTransfers.set(fromStop.id, forbiddenDestinations);
-        break;
-      }
-      case 0: // Recommended transfer
-      case 2: // Requires minimal time
-      default:
-        processStopToStopTransfer(
-          transferEntry,
-          fromStop.id,
-          toStop.id,
-          transfers,
-        );
-        break;
+    const {
+      transfer_type: type,
+      from_trip_id,
+      to_trip_id,
+      from_route_id,
+      to_route_id,
+    } = transferEntry;
+    if (type === 4) {
+      processInSeatTransfer(
+        transferEntry,
+        fromStop.id,
+        toStop.id,
+        tripContinuations,
+      );
+      continue;
+    }
+    if (type === 1 && from_trip_id && to_trip_id) {
+      processGuaranteedTripTransfer(
+        transferEntry,
+        fromStop.id,
+        toStop.id,
+        guaranteedTripTransfers,
+      );
+      continue;
+    }
+    if (
+      from_route_id ||
+      to_route_id ||
+      (type !== 1 && (from_trip_id || to_trip_id))
+    ) {
+      log.warn(
+        `Unsupported transfer of type ${type} with trip or route constraints: from_trip_id=${from_trip_id}, to_trip_id=${to_trip_id}, from_route_id=${from_route_id}, to_route_id=${to_route_id}.`,
+      );
+      continue;
+    }
+    if (type === 2 && transferEntry.min_transfer_time === undefined) {
+      console.info(
+        `Missing minimum transfer time between ${transferEntry.from_stop_id} and ${transferEntry.to_stop_id}.`,
+      );
+    }
+    const stationCount =
+      Number(fromStop.locationType === 'STATION') +
+      Number(toStop.locationType === 'STATION');
+    if (stationCount) {
+      stationRules.push({
+        from: fromStop,
+        to: toStop,
+        entry: transferEntry,
+        stationCount,
+      });
+    } else {
+      addStopRule(
+        transferEntry,
+        fromStop.id,
+        toStop.id,
+        transfers,
+        forbiddenTransfers,
+      );
     }
   }
+
+  // Resolve conflicting direct rules independently of CSV order.
+  for (const [origin, blocked] of forbiddenTransfers) {
+    const existing = transfers.get(origin);
+    if (!existing) continue;
+    const allowed = existing.filter((t) => !blocked.has(t.destination));
+    if (allowed.length) transfers.set(origin, allowed);
+    else transfers.delete(origin);
+  }
+  applyStationRules(stationRules, stopsMap, transfers, forbiddenTransfers);
 
   return {
     transfers,

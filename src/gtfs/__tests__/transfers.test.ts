@@ -924,6 +924,130 @@ describe('generated transfers', () => {
     ],
   ]);
 
+  const parseRules = (rows: string[], stops = stopsMap) =>
+    parseTransfers(
+      Readable.from([
+        'from_stop_id,to_stop_id,transfer_type,min_transfer_time\n',
+        ...rows.map((row) => row + '\n'),
+      ]),
+      stops,
+      new Set(),
+    );
+
+  it('blocks both generators for a forbidden station interchange', async () => {
+    const { transfers, forbiddenTransfers } = await parseRules([
+      'station,station,3,',
+    ]);
+    const active = new Set([1, 2]);
+    const walking: TransfersMap = new Map([
+      [
+        1,
+        [
+          {
+            destination: 2,
+            type: TransferTypes.REQUIRES_MINIMAL_TIME,
+            minTransferTime: 7,
+          },
+        ],
+      ],
+    ]);
+    assert.equal(
+      addGeneratedTransfers(walking, active, transfers, forbiddenTransfers),
+      0,
+    );
+    assert.equal(
+      addMissingSiblingTransfers(
+        stopsMap,
+        active,
+        transfers,
+        forbiddenTransfers,
+      ),
+      0,
+    );
+    assert.equal(transfers.size, 0);
+  });
+
+  it('expands station rules only to platforms', async () => {
+    const stops = new Map(stopsMap);
+    const station = stops.get('station');
+    assert(station);
+    stops.set('station', { ...station, children: [1, 2, 3] });
+    stops.set('entrance', {
+      id: 3,
+      parent: 0,
+      name: 'Entrance',
+      children: [],
+      locationType: 'ENTRANCE_EXIT',
+    });
+    const { transfers } = await parseRules(['station,station,2,420'], stops);
+    assert.deepEqual([...transfers.keys()], [1, 2]);
+    for (const origin of [1, 2]) {
+      assert.deepEqual(
+        transfers.get(origin)?.map((t) => [t.destination, t.minTransferTime]),
+        [
+          [1, 7],
+          [2, 7],
+        ],
+      );
+    }
+  });
+
+  it('resolves directional overrides independently of row order', async () => {
+    const rows = [
+      'station,station,3,',
+      'station,platform-b,2,420',
+      'platform-b,station,1,',
+      'platform-a,platform-b,0,180',
+    ];
+    for (const order of [rows, [...rows].reverse()]) {
+      const { transfers, forbiddenTransfers } = await parseRules(order);
+      assert.deepEqual(transfers.get(1), [
+        { destination: 2, type: TransferTypes.RECOMMENDED, minTransferTime: 3 },
+      ]);
+      assert.equal(
+        transfers.get(2)?.find((t) => t.destination === 1)?.type,
+        TransferTypes.GUARANTEED,
+      );
+      assert.equal(forbiddenTransfers.get(1)?.has(1), true);
+      assert.equal(forbiddenTransfers.get(1)?.has(2), false);
+    }
+  });
+
+  it('prefers prohibitions at equal specificity', async () => {
+    const rows = [
+      'station,platform-b,2,420',
+      'platform-a,station,3,',
+      'platform-b,platform-a,3,',
+      'platform-b,platform-a,2,180',
+    ];
+    for (const order of [rows, [...rows].reverse()]) {
+      const { transfers, forbiddenTransfers } = await parseRules(order);
+      assert.equal(transfers.has(1), false);
+      assert.deepEqual(
+        transfers.get(2)?.map((t) => t.destination),
+        [2],
+      );
+      assert.ok(forbiddenTransfers.get(1)?.has(2));
+      assert.ok(forbiddenTransfers.get(2)?.has(1));
+    }
+  });
+
+  it('skips inactive siblings and never adds duplicates', () => {
+    const transfers: TransfersMap = new Map();
+    assert.equal(
+      addMissingSiblingTransfers(stopsMap, new Set([1]), transfers),
+      0,
+    );
+    assert.equal(
+      addMissingSiblingTransfers(stopsMap, new Set([1, 2]), transfers),
+      2,
+    );
+    assert.equal(
+      addMissingSiblingTransfers(stopsMap, new Set([1, 2]), transfers),
+      0,
+    );
+  });
+
   it('adds directed fallback transfers between active sibling platforms', () => {
     const transfers: TransfersMap = new Map();
 

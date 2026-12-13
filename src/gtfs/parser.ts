@@ -185,20 +185,6 @@ export class GtfsParser {
       `${routes.length} valid unique routes. (${(stopTimesEnd - stopTimesStart).toFixed(2)}ms)`,
     );
 
-    if (this.profile.deriveSiblingTransfers !== false) {
-      const siblingTransfersStart = performance.now();
-      const siblingTransfersAdded = addMissingSiblingTransfers(
-        parsedStops,
-        activeStopIds,
-        transfers,
-        forbiddenTransfers,
-      );
-      const siblingTransfersEnd = performance.now();
-      log.info(
-        `${siblingTransfersAdded} sibling transfers added. (${(siblingTransfersEnd - siblingTransfersStart).toFixed(2)}ms)`,
-      );
-    }
-
     if (this.transferGenerator) {
       log.info('Generating virtual transfers');
       const virtualTransfersStart = performance.now();
@@ -224,6 +210,20 @@ export class GtfsParser {
       const virtualTransfersEnd = performance.now();
       log.info(
         `${addedTransfers} virtual transfers added. (${(virtualTransfersEnd - virtualTransfersStart).toFixed(2)}ms)`,
+      );
+    }
+
+    if (this.profile.deriveSiblingTransfers !== false) {
+      const siblingTransfersStart = performance.now();
+      const siblingTransfersAdded = addMissingSiblingTransfers(
+        parsedStops,
+        activeStopIds,
+        transfers,
+        forbiddenTransfers,
+      );
+      const siblingTransfersEnd = performance.now();
+      log.info(
+        `${siblingTransfersAdded} sibling transfers added. (${(siblingTransfersEnd - siblingTransfersStart).toFixed(2)}ms)`,
       );
     }
 

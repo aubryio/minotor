@@ -79,6 +79,31 @@ describe('Stop Finder', () => {
     stopFinder = new StopsIndex(mockStops);
   });
 
+  it('groups platforms and indexes the station name when the parent ID is zero', () => {
+    const index = new StopsIndex([
+      { id: 0, name: 'Central', locationType: 'STATION', children: [1, 2] },
+      {
+        id: 1,
+        name: 'North',
+        locationType: 'SIMPLE_STOP_OR_PLATFORM',
+        parent: 0,
+        children: [],
+      },
+      {
+        id: 2,
+        name: 'South',
+        locationType: 'SIMPLE_STOP_OR_PLATFORM',
+        parent: 0,
+        children: [],
+      },
+    ]);
+    assert.deepEqual(
+      index.equivalentStops(1).map((stop) => stop.id),
+      [1, 2],
+    );
+    assert.equal(index.findStopsByName('Central')[0]?.id, 0);
+  });
+
   describe('findStopsByName', () => {
     it('should find stops by exact name', () => {
       const results = stopFinder.findStopsByName(
