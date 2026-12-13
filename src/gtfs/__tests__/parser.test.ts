@@ -1,5 +1,9 @@
 import assert from 'node:assert';
+import { readFileSync } from 'node:fs';
+import { Readable } from 'node:stream';
 import { beforeEach, describe, it } from 'node:test';
+
+import StreamZip from 'node-stream-zip';
 
 import { timeFromHMS } from '../../timetable/time.js';
 import { RouteTypes, TransferTypes } from '../../timetable/timetable.js';
@@ -73,6 +77,65 @@ describe('GTFS parser', () => {
     assert(serviceRoute);
     assert.strictEqual(serviceRoute.name, '10');
     assert.strictEqual(serviceRoute.type, RouteTypes.BUS);
+  });
+
+  it('keeps walking times and fills only missing sibling directions', async (t) => {
+    // Give two route-served stops in the sample feed a shared station.
+    const csv = readFileSync(
+      './src/gtfs/__tests__/resources/sample-feed/stops.txt',
+      'utf8',
+    );
+    const [header, ...lines] = csv.trim().split(/\r?\n/);
+    assert(header);
+    t.mock.method(
+      StreamZip.async.prototype,
+      'stream',
+      (entry: string) => {
+        assert.equal(entry, 'stops.txt');
+        return Readable.from([
+          header + ',location_type,parent_station\n',
+          'S,Central,,36.88,-116.8,,,1,\n',
+          ...lines.map(
+            (line) =>
+              line +
+              ',0,' +
+              (/^(BEATTY_AIRPORT|BULLFROG),/.test(line) ? 'S' : '') +
+              '\n',
+          ),
+        ]);
+      },
+      { times: 1 },
+    );
+    const gtfs = new GtfsParser(
+      './src/gtfs/__tests__/resources/sample-feed.zip',
+      undefined,
+      {
+        generate: () =>
+          new Map([
+            [
+              2,
+              [
+                {
+                  destination: 3,
+                  type: TransferTypes.REQUIRES_MINIMAL_TIME,
+                  minTransferTime: 7,
+                },
+              ],
+            ],
+          ]),
+      },
+    );
+    const timetable = await gtfs.parseTimetable(new Date('2007-01-10'));
+    assert.deepEqual(timetable.getTransfers(2), [
+      {
+        destination: 3,
+        type: TransferTypes.REQUIRES_MINIMAL_TIME,
+        minTransferTime: 7,
+      },
+    ]);
+    assert.deepEqual(timetable.getTransfers(3), [
+      { destination: 2, type: TransferTypes.REQUIRES_MINIMAL_TIME },
+    ]);
   });
 
   it('adds virtual transfers flagged as generated when a generator is supplied', async () => {
