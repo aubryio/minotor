@@ -27,7 +27,7 @@ On top of the walking time, some adjustments make the estimate more realistic:
 - a **detour factor** as no path in the real world is a straight line
 - a flat **change penalty** added to every transfer, for the general overhead of changing
 
-The change penalty is symmetric, so the two directions of a transfer share the same minimum time. Existing transfers from the feed are always preserved:
+The generator estimates the same walking time in both directions. The parser resolves each direction independently.
 
 | Option                 | Default | Description                                                             |
 | ---------------------- | ------- | ----------------------------------------------------------------------- |
@@ -36,11 +36,22 @@ The change penalty is symmetric, so the two directions of a transfer share the s
 | `detourFactor`         | `1.3`   | Multiplier from straight-line to real walking distance (`1` to disable) |
 | `changePenaltyMinutes` | `3`     | Flat penalty added to every generated transfer (`0` to disable)         |
 
+## Transfer priority
+
+The parser uses the first applicable source for each directed stop pair.
+
+1. Explicit GTFS rules between individual stops.
+2. Rules inherited from one or both parent stations.
+3. Missing transfers between active siblings, unless the profile sets `deriveSiblingTransfers` to `false`. These use the query’s fallback minimum transfer time.
+4. Geographical walking transfers, if a generator is supplied.
+
+A prohibition at the winning level blocks the connection. A generated walking time never replaces a sibling fallback.
+
 ## Custom implementation
 
 The straight-line estimate is relatively basic but works without external dependencies. For realistic walking times, you can implement the `TransferGenerator` interface yourself by e.g. delegating to an external pedestrian routing engine.
 
-The parser passes the candidate origin stops (route-served stops with coordinates) and deduplicates the result against the transfers already in the feed, keeping only links between stops a route actually calls at — so you can emit a transfer for every nearby pair without tracking what already exists. Return the directed transfers to add, using `TransferTypes.REQUIRES_MINIMAL_TIME` so the router treats them as walking connections (for both transfers and access/egress). `minTransferTime` is expressed in minutes.
+The parser passes the candidate origin stops (route-served stops with coordinates) and deduplicates the result against existing transfers and prohibitions, keeping only links between stops a route actually calls at — so you can emit a transfer for every nearby pair without tracking what already exists. Return the directed transfers to add, using `TransferTypes.REQUIRES_MINIMAL_TIME` so the router treats them as walking connections (for both transfers and access/egress). `minTransferTime` is expressed in minutes.
 
 ```ts
 import { GtfsParser, TransferTypes, extendedGtfsProfile } from 'minotor/parser';
