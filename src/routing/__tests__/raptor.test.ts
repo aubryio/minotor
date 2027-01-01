@@ -2,7 +2,7 @@
 import assert from 'node:assert';
 import { describe, it } from 'node:test';
 
-import { Route } from '../../timetable/route.js';
+import { PickUpDropOffTypes, Route } from '../../timetable/route.js';
 import { timeFromHM } from '../../timetable/time.js';
 import {
   ALL_TRANSPORT_MODES,
@@ -224,6 +224,89 @@ describe('Raptor', () => {
       raptor.run(options, state);
       // The 0→1→2 journey arrives at 08:50; the direct 0→2 route arrives at 09:00.
       assert.strictEqual(state.getArrival(2)?.arrival, timeFromHM(8, 50));
+    });
+  });
+
+  describe('direct trips with the same arrival time', () => {
+    // Route 0 leaves at 08:10. Route 1 boards at another stop, reached
+    // from the origin on foot. Both arrive at stop 1 at 08:30.
+    const trip = (
+      minute: number,
+      arrivalMinute = 30,
+      pickUpType = 0,
+      dropOffType = 0,
+    ) => {
+      const departure = timeFromHM(8, minute);
+      const arrival = timeFromHM(8, arrivalMinute);
+      return {
+        stops: [
+          {
+            id: 2,
+            arrivalTime: departure,
+            departureTime: departure,
+            pickUpType,
+          },
+          { id: 1, arrivalTime: arrival, departureTime: arrival, dropOffType },
+        ],
+      };
+    };
+    const alternative = Route.of({
+      id: 1,
+      serviceRouteId: 1,
+      trips: [
+        trip(15),
+        trip(20),
+        trip(23, 30, PickUpDropOffTypes.NOT_AVAILABLE),
+        trip(25, 30, 0, PickUpDropOffTypes.NOT_AVAILABLE),
+        trip(27, 31),
+      ],
+    });
+    const timetable = new Timetable(
+      stopsAdjacency,
+      [route0, alternative],
+      serviceRoutes,
+    );
+
+    function run(walk: number, maxInitialWaitingTime?: number) {
+      const state = new RoutingState(
+        timeFromHM(8, 0),
+        [1],
+        [
+          { fromStopId: 0, toStopId: 0, duration: 0 },
+          { fromStopId: 0, toStopId: 2, duration: walk },
+        ],
+        NB_STOPS,
+        1,
+      );
+      new Raptor(timetable).run(
+        {
+          maxTransfers: 0,
+          minTransferTime: 2,
+          transportModes: ALL_TRANSPORT_MODES,
+          maxInitialWaitingTime,
+        },
+        state,
+      );
+      const edge = state.graph[1]![1];
+      assert(edge && 'routeId' in edge);
+      assert.strictEqual(edge.arrival, timeFromHM(8, 30));
+      return [edge.routeId, edge.tripIndex];
+    }
+
+    it('prefers the latest usable departure across and within routes', () => {
+      assert.deepStrictEqual(run(2), [1, 1]);
+    });
+
+    it('respects the initial waiting limit when breaking ties', () => {
+      assert.deepStrictEqual(run(2, 13), [1, 0]);
+    });
+
+    it('accounts for the walk to the boarding stop', () => {
+      assert.deepStrictEqual(run(11), [0, 0]);
+    });
+
+    it('keeps the first trip if origin departures also tie', () => {
+      assert.deepStrictEqual(run(10), [0, 0]);
     });
   });
 
