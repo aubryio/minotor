@@ -300,6 +300,28 @@ export class Raptor {
           state.updateArrival(currentStop, arrivalTime, round);
           newlyMarkedStops.add(currentStop);
         }
+
+        // A direct journey can tie the destination label on this route
+        // or another. Keep the active trip for the rest of the scan.
+        if (
+          round === 1 &&
+          arrivalTime === state.destinationBest &&
+          options.maxInitialWaitingTime !== 0 &&
+          state.isDestination(currentStop)
+        ) {
+          const best = edgesAtCurrentRound[currentStop];
+          if (best && 'routeId' in best && best.arrival === arrivalTime) {
+            edgesAtCurrentRound[currentStop] = this.preferLaterDeparture(
+              best,
+              route,
+              activeTripBoardStopIndex,
+              currentStopIndex,
+              activeTripIndex,
+              edgesAtPreviousRound,
+              options.maxInitialWaitingTime,
+            );
+          }
+        }
       }
 
       // Check whether we can board an earlier (or first) trip at this stop.
@@ -362,6 +384,50 @@ export class Raptor {
       }
     }
     return newlyMarkedStops;
+  }
+
+  /**
+   * For a fixed query time, the initial wait is how much later the traveler
+   * can leave the origin, accounting for the walk to each boarding stop.
+   */
+  private preferLaterDeparture(
+    best: VehicleEdge,
+    route: Route,
+    board: StopRouteIndex,
+    alight: StopRouteIndex,
+    firstTrip: TripRouteIndex,
+    access: (RoutingEdge | undefined)[],
+    maxWait?: Duration,
+  ): VehicleEdge {
+    const bestRoute = this.timetable.getRoute(best.routeId)!;
+    let bestWait =
+      bestRoute.departureFrom(best.stopIndex, best.tripIndex) -
+      access[bestRoute.stopId(best.stopIndex)]!.arrival;
+    const ready = access[route.stopId(board)]!.arrival;
+
+    // RAPTOR scans the earliest boardable trip. Later trips on the same
+    // route can also have the same arrival at the destination.
+    for (let trip = firstTrip; trip < route.getNbTrips(); trip++) {
+      if (route.arrivalAt(alight, trip) !== best.arrival) break;
+      const wait = route.departureFrom(board, trip) - ready;
+      if (maxWait !== undefined && wait > maxWait) break;
+      if (
+        wait > bestWait &&
+        route.pickUpTypeFrom(board, trip) !==
+          PickUpDropOffTypes.NOT_AVAILABLE &&
+        route.dropOffTypeAt(alight, trip) !== PickUpDropOffTypes.NOT_AVAILABLE
+      ) {
+        bestWait = wait;
+        best = {
+          routeId: route.id,
+          stopIndex: board,
+          tripIndex: trip,
+          arrival: best.arrival,
+          hopOffStopIndex: alight,
+        };
+      }
+    }
+    return best;
   }
 
   /**
